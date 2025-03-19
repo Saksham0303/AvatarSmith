@@ -274,14 +274,13 @@ const ComfyUIOutpainting: React.FC = () => {
   // Handle mouse down for different operations based on mode
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>): void => {
     if (isPenMode) return; // Skip handling when in pen mode - react-canvas-draw will handle it
-
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const rect = canvas.getBoundingClientRect();
     const mouseX = e.clientX - rect.left;
     const mouseY = e.clientY - rect.top;
 
+    // If no box exists yet, create a new one
     if (!outpaintBox) {
       // Create a new box
       setOutpaintBox({
@@ -377,16 +376,7 @@ const ComfyUIOutpainting: React.FC = () => {
       return;
     }
 
-    // Create a new box if clicking outside
-    setOutpaintBox({
-      x: mouseX,
-      y: mouseY,
-      width: 0,
-      height: 0,
-    });
-    setIsDragging(true);
-    setDragStartPos({ x: mouseX, y: mouseY });
-    setBoxStartPos({ x: mouseX, y: mouseY, width: 0, height: 0 });
+    return;
   };
 
   // Handle mouse move for different operations
@@ -412,78 +402,182 @@ const ComfyUIOutpainting: React.FC = () => {
       // Handle resizing with 1:1 aspect ratio
       let newBox = { ...boxStartPos };
 
-      // Calculate the larger delta to maintain square aspect ratio
-      const maxDelta = Math.max(Math.abs(deltaX), Math.abs(deltaY));
-      const signedDeltaX = Math.sign(deltaX) * maxDelta;
-      const signedDeltaY = Math.sign(deltaY) * maxDelta;
+      // Check if we're starting with a very small box
+      const isVerySmallBox =
+        boxStartPos.width <= 10 || boxStartPos.height <= 10;
 
-      switch (resizeHandle) {
-        case "nw":
-          newBox.x = boxStartPos.x + signedDeltaX;
-          newBox.y = boxStartPos.y + signedDeltaY;
-          newBox.width = boxStartPos.width - signedDeltaX;
-          newBox.height = boxStartPos.width - signedDeltaX; // Use width to ensure square
-          break;
-        case "ne":
-          newBox.y = boxStartPos.y + signedDeltaY;
-          newBox.width = boxStartPos.width + signedDeltaX;
-          newBox.height = boxStartPos.width + signedDeltaX; // Use width to ensure square
-          break;
-        case "sw":
-          newBox.x = boxStartPos.x + signedDeltaX;
-          newBox.width = boxStartPos.width - signedDeltaX;
-          newBox.height = boxStartPos.width - signedDeltaX; // Use width to ensure square
-          break;
-        case "se":
-          newBox.width = boxStartPos.width + signedDeltaX;
-          newBox.height = boxStartPos.width + signedDeltaX; // Use width to ensure square
-          break;
-        case "n":
-          // For cardinal directions, adjust both dimensions equally
-          newBox.y = boxStartPos.y + signedDeltaY;
-          newBox.width = boxStartPos.width - signedDeltaY;
-          newBox.height = boxStartPos.width - signedDeltaY;
-          // Adjust x to keep centered
-          newBox.x = boxStartPos.x + signedDeltaY / 2;
-          break;
-        case "e":
-          newBox.width = boxStartPos.width + signedDeltaX;
-          newBox.height = boxStartPos.width + signedDeltaX;
-          // Adjust y to keep centered
-          newBox.y = boxStartPos.y - signedDeltaX / 2;
-          break;
-        case "s":
-          newBox.height = boxStartPos.height + signedDeltaY;
-          newBox.width = boxStartPos.height + signedDeltaY;
-          // Adjust x to keep centered
-          newBox.x = boxStartPos.x - signedDeltaY / 2;
-          break;
-        case "w":
-          newBox.x = boxStartPos.x + signedDeltaX;
-          newBox.width = boxStartPos.width - signedDeltaX;
-          newBox.height = boxStartPos.width - signedDeltaX;
-          // Adjust y to keep centered
-          newBox.y = boxStartPos.y + signedDeltaX / 2;
-          break;
+      if (isVerySmallBox) {
+        // For tiny boxes, create a new box following the mouse position
+        const initialSize = 100; // Start with a reasonable size
+
+        switch (resizeHandle) {
+          case "nw":
+            newBox = {
+              x: mouseX - initialSize,
+              y: mouseY - initialSize,
+              width: initialSize,
+              height: initialSize,
+            };
+            break;
+          case "ne":
+            newBox = {
+              x: mouseX,
+              y: mouseY - initialSize,
+              width: initialSize,
+              height: initialSize,
+            };
+            break;
+          case "sw":
+            newBox = {
+              x: mouseX - initialSize,
+              y: mouseY,
+              width: initialSize,
+              height: initialSize,
+            };
+            break;
+          case "se":
+          default: // Default to se for other handles when very small
+            newBox = {
+              x: mouseX,
+              y: mouseY,
+              width: initialSize,
+              height: initialSize,
+            };
+            break;
+        }
+      } else {
+        // Normal resize logic for adequately sized boxes
+        switch (resizeHandle) {
+          case "nw":
+            // For NW corner, directly calculate based on mouse position
+            const newWidth_nw = boxStartPos.x + boxStartPos.width - mouseX;
+            const newHeight_nw = boxStartPos.y + boxStartPos.height - mouseY;
+            const size_nw = Math.max(newWidth_nw, newHeight_nw);
+            newBox = {
+              x: boxStartPos.x + boxStartPos.width - size_nw,
+              y: boxStartPos.y + boxStartPos.height - size_nw,
+              width: size_nw,
+              height: size_nw,
+            };
+            break;
+          case "ne":
+            // For NE corner
+            const newWidth_ne = mouseX - boxStartPos.x;
+            const newHeight_ne = boxStartPos.y + boxStartPos.height - mouseY;
+            const size_ne = Math.max(newWidth_ne, newHeight_ne);
+            newBox = {
+              x: boxStartPos.x,
+              y: boxStartPos.y + boxStartPos.height - size_ne,
+              width: size_ne,
+              height: size_ne,
+            };
+            break;
+          case "sw":
+            // For SW corner
+            const newWidth_sw = boxStartPos.x + boxStartPos.width - mouseX;
+            const newHeight_sw = mouseY - boxStartPos.y;
+            const size_sw = Math.max(newWidth_sw, newHeight_sw);
+            newBox = {
+              x: boxStartPos.x + boxStartPos.width - size_sw,
+              y: boxStartPos.y,
+              width: size_sw,
+              height: size_sw,
+            };
+            break;
+          case "se":
+            // For SE corner, directly follow mouse position
+            const newWidth = mouseX - boxStartPos.x;
+            const newHeight = mouseY - boxStartPos.y;
+            const size = Math.max(newWidth, newHeight, 50); // Enforce minimum size
+            newBox = {
+              x: boxStartPos.x,
+              y: boxStartPos.y,
+              width: size,
+              height: size,
+            };
+            break;
+          case "n":
+            // For north handle, adjust based on Y movement
+            const newSize_n = boxStartPos.height - deltaY;
+            newBox = {
+              x: boxStartPos.x + (boxStartPos.width - newSize_n) / 2, // Keep centered
+              y: boxStartPos.y + deltaY,
+              width: newSize_n,
+              height: newSize_n,
+            };
+            break;
+          case "e":
+            // For east handle, adjust based on X movement
+            const newSize_e = boxStartPos.width + deltaX;
+            newBox = {
+              x: boxStartPos.x,
+              y: boxStartPos.y + (boxStartPos.height - newSize_e) / 2, // Keep centered
+              width: newSize_e,
+              height: newSize_e,
+            };
+            break;
+          case "s":
+            // For south handle, adjust based on Y movement
+            const newSize_s = boxStartPos.height + deltaY;
+            newBox = {
+              x: boxStartPos.x + (boxStartPos.width - newSize_s) / 2, // Keep centered
+              y: boxStartPos.y,
+              width: newSize_s,
+              height: newSize_s,
+            };
+            break;
+          case "w":
+            // For west handle, adjust based on X movement
+            const newSize_w = boxStartPos.width - deltaX;
+            newBox = {
+              x: boxStartPos.x + deltaX,
+              y: boxStartPos.y + (boxStartPos.height - newSize_w) / 2, // Keep centered
+              width: newSize_w,
+              height: newSize_w,
+            };
+            break;
+        }
       }
 
-      // Ensure width and height are not negative
-      if (newBox.width < 0) {
-        newBox.x = newBox.x + newBox.width;
-        newBox.width = Math.abs(newBox.width);
-        newBox.height = newBox.width; // Maintain square
+      // Ensure minimum size
+      const minSize = 50; // Minimum box size
+      if (newBox.width < minSize) {
+        // Adjust position to maintain the pivot point (the side or corner that isn't moving)
+        if (resizeHandle.includes("e")) {
+          // East side is fixed
+          newBox.width = minSize;
+          newBox.height = minSize;
+        } else if (resizeHandle.includes("w")) {
+          // West side is moving
+          newBox.x = boxStartPos.x + boxStartPos.width - minSize;
+          newBox.width = minSize;
+          newBox.height = minSize;
+        } else {
+          // Center horizontally for n/s handles
+          newBox.x = boxStartPos.x + (boxStartPos.width - minSize) / 2;
+          newBox.width = minSize;
+          newBox.height = minSize;
+        }
       }
 
-      if (newBox.height < 0) {
-        newBox.y = newBox.y + newBox.height;
-        newBox.height = Math.abs(newBox.height);
-        newBox.width = newBox.height; // Maintain square
+      if (newBox.height < minSize) {
+        // Similar adjustment for height
+        if (resizeHandle.includes("s")) {
+          // South side is fixed
+          newBox.width = minSize;
+          newBox.height = minSize;
+        } else if (resizeHandle.includes("n")) {
+          // North side is moving
+          newBox.y = boxStartPos.y + boxStartPos.height - minSize;
+          newBox.width = minSize;
+          newBox.height = minSize;
+        } else {
+          // Center vertically for e/w handles
+          newBox.y = boxStartPos.y + (boxStartPos.height - minSize) / 2;
+          newBox.width = minSize;
+          newBox.height = minSize;
+        }
       }
-
-      // Ensure width and height are exactly equal (1:1 ratio)
-      const size = Math.max(newBox.width, newBox.height);
-      newBox.width = size;
-      newBox.height = size;
 
       setOutpaintBox(newBox);
     } else if (isDragging) {
@@ -642,6 +736,8 @@ const ComfyUIOutpainting: React.FC = () => {
           width: "100vw",
           height: "100vh",
           position: "relative",
+          // Apply the cursor styling to the container when in pen mode
+          cursor: isPenMode ? "crosshair" : "default",
         }}
       >
         {/* Main canvas for displaying the image and box */}
@@ -652,7 +748,7 @@ const ComfyUIOutpainting: React.FC = () => {
           className="block absolute top-0 left-0 bg-transparent"
           style={{
             cursor: isPenMode
-              ? "none" // Hide cursor in pen mode
+              ? "inherit" // Inherit from parent instead of using "none"
               : isResizing
               ? "crosshair"
               : isDragging
@@ -668,28 +764,34 @@ const ComfyUIOutpainting: React.FC = () => {
 
         {/* React Canvas Draw for pen tool - always rendered but with conditional pointer events */}
         <div
-          className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-transparent"
+          className="absolute top-0 left-0 w-full h-full bg-transparent"
           style={{
             zIndex: 3, // Higher z-index when in pen mode
-            // zIndex: isPenMode ? 3 : 1, // Higher z-index when in pen mode
             pointerEvents: isPenMode ? "auto" : "none",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
           }}
         >
-          <CanvasDraw
-            ref={drawCanvasRef}
-            brushColor={penColor}
-            brushRadius={penWidth}
-            lazyRadius={0}
-            canvasWidth={canvasDrawSize?.width}
-            canvasHeight={canvasDrawSize?.height}
-            hideGrid={true}
-            onChange={handleDrawingChange}
-            style={{
-              background: "transparent",
-              cursor: "crosshair",
-            }}
-            disabled={!isPenMode || !originalImage}
-          />
+          {canvasDrawSize && (
+            <CanvasDraw
+              ref={drawCanvasRef}
+              brushColor={penColor}
+              brushRadius={penWidth}
+              lazyRadius={0}
+              canvasWidth={canvasDrawSize.width}
+              canvasHeight={canvasDrawSize.height}
+              hideGrid={true}
+              onChange={handleDrawingChange}
+              style={{
+                background: "transparent",
+                cursor: "crosshair",
+              }}
+              disabled={!isPenMode || !originalImage}
+              hideInterface={!isPenMode}
+              className="react-canvas-draw"
+            />
+          )}
         </div>
       </div>
 

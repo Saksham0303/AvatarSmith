@@ -8,3 +8,7 @@
 .test {
   border: 1px solid red;
 }
+
+.react-canvas-draw > canvas:last-child {
+  opacity: 0 !important;
+}
